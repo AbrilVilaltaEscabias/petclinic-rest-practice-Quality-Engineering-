@@ -104,9 +104,14 @@ pipeline {
         }
 
         stage('API tests: Newman') {
-            when { expression { fileExists('postman/PetClinic.postman_collection.json') } }
+            // Sense "when": si falta la col·lecció, l'etapa ha de FALLAR (no saltar-se en silenci)
             steps {
-                bat 'newman run postman\\PetClinic.postman_collection.json -e postman\\Jenkins.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export newman-report\\report.html'
+                // Newman i el reporter s'instal·len localment (postman/package.json),
+                // així no depenem de cap instal·lació global ni del PATH del servei de Jenkins
+                dir('postman') {
+                    bat 'npm ci'
+                    bat 'npx newman run PetClinic.postman_collection.json -e Jenkins.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export ..\\newman-report\\report.html'
+                }
             }
         }
 
@@ -154,7 +159,10 @@ pipeline {
             bat returnStatus: true, script: 'if exist frontend.pid (for /f %%p in (frontend.pid) do taskkill /PID %%p /T /F)'
 
             archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, backend.log, backend.err.log, frontend.log, frontend.err'
+
             publishHTML(target: [reportName: 'JaCoCo', reportDir: 'target/site/jacoco', reportFiles: 'index.html',
+                                 keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
+            publishHTML(target: [reportName: 'Newman', reportDir: 'newman-report', reportFiles: 'report.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
         }
         success { echo 'Pipeline completat correctament.' }
