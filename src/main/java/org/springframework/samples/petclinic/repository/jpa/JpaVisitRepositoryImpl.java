@@ -78,7 +78,12 @@ public class JpaVisitRepositoryImpl implements VisitRepository {
 
 	@Override
 	public void delete(Visit visit) throws DataAccessException {
-        this.em.remove(this.em.contains(visit) ? visit : this.em.merge(visit));
+        this.em.createQuery("DELETE FROM Visit v WHERE v.id = :id")
+    	.setParameter("id", visit.getId())
+    	.executeUpdate();
+	if (this.em.contains(visit)) {
+   	 this.em.detach(visit);
+	}
 	}
 
 }
