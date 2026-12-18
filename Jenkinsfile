@@ -165,7 +165,7 @@ pipeline {
                     bat 'npm ci'
                 }
                 withCredentials([string(credentialsId: 'copilot-github-token', variable: 'COPILOT_GITHUB_TOKEN')]) {
-                    powershell '-NoProfile -ExecutionPolicy Bypass -File ai-analysis/run-impact-analysis.ps1'
+                    bat 'powershell -NoProfile -ExecutionPolicy Bypass -File ai-analysis\\run-impact-analysis.ps1'
                 }
             }
         }
