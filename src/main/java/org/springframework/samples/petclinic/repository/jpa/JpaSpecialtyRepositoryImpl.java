@@ -65,7 +65,7 @@ public class JpaSpecialtyRepositoryImpl implements SpecialtyRepository {
 		if (specialty.getId() == null) {
             this.em.persist(specialty);
         } else {
-            this.em.merge(specialty);
+            specialty.setId(this.em.merge(specialty).getId());
         }
 	}
 

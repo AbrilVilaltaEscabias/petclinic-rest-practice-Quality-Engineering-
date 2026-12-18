@@ -52,7 +52,7 @@ public class JpaVisitRepositoryImpl implements VisitRepository {
         if (visit.getId() == null) {
             this.em.persist(visit);
         } else {
-            this.em.merge(visit);
+            visit.setId(this.em.merge(visit).getId());
         }
     }
 

@@ -66,7 +66,7 @@ public class JpaPetTypeRepositoryImpl implements PetTypeRepository {
 		if (petType.getId() == null) {
             this.em.persist(petType);
         } else {
-            this.em.merge(petType);
+            petType.setId(this.em.merge(petType).getId());
         }
 
 	}

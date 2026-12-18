@@ -76,7 +76,7 @@ public class JpaOwnerRepositoryImpl implements OwnerRepository {
         if (owner.getId() == null) {
             this.em.persist(owner);
         } else {
-            this.em.merge(owner);
+            owner.setId(this.em.merge(owner).getId());
         }
 
     }

@@ -58,7 +58,7 @@ public class JpaVetRepositoryImpl implements VetRepository {
         if (vet.getId() == null) {
             this.em.persist(vet);
         } else {
-            this.em.merge(vet);
+            vet.setId(this.em.merge(vet).getId());
         }
 	}
 

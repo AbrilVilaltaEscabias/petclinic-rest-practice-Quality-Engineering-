@@ -21,7 +21,7 @@ public class JpaUserRepositoryImpl implements UserRepository {
         if (this.em.find(User.class, user.getUsername()) == null) {
             this.em.persist(user);
         } else {
-            this.em.merge(user);
+            user.setUsername(this.em.merge(user).getUsername());
         }
     }
 }

@@ -60,7 +60,7 @@ public class JpaPetRepositoryImpl implements PetRepository {
         if (pet.getId() == null) {
             this.em.persist(pet);
         } else {
-            this.em.merge(pet);
+            pet.setId(this.em.merge(pet).getId());
         }
     }
 
