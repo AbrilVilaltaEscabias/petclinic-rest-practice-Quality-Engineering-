@@ -158,6 +158,17 @@ pipeline {
                 }
             }
         }
+
+        stage('Impact analysis: AI (headless)') {
+            steps {
+                dir('ai-analysis') {
+                    bat 'npm ci'
+                }
+                withCredentials([string(credentialsId: 'copilot-github-token', variable: 'COPILOT_GITHUB_TOKEN')]) {
+                    powershell '-NoProfile -ExecutionPolicy Bypass -File ai-analysis/run-impact-analysis.ps1'
+                }
+            }
+        }
     }
 
     post {
@@ -166,13 +177,15 @@ pipeline {
             bat returnStatus: true, script: 'if exist backend.pid (for /f %%p in (backend.pid) do taskkill /PID %%p /T /F)'
             bat returnStatus: true, script: 'if exist frontend.pid (for /f %%p in (frontend.pid) do taskkill /PID %%p /T /F)'
 
-            archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, backend.log, backend.err.log, frontend.log, frontend.err.log'
+            archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, ai-analysis/reports/**, backend.log, backend.err.log, frontend.log, frontend.err.log'
 
             publishHTML(target: [reportName: 'JaCoCo', reportDir: 'target/site/jacoco', reportFiles: 'index.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
             publishHTML(target: [reportName: 'Newman', reportDir: 'newman-report', reportFiles: 'report.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
             publishHTML(target: [reportName: 'Playwright', reportDir: 'playwright/playwright-report', reportFiles: 'index.html',
+                                 keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
+            publishHTML(target: [reportName: 'AI Impact Analysis', reportDir: 'ai-analysis/reports', reportFiles: 'impact-analysis.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
         }
         success { echo 'Pipeline completat correctament.' }

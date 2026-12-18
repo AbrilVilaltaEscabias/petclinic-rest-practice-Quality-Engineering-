@@ -1,0 +1,9 @@
+{
+  "name": "petclinic-ai-impact-analysis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Anàlisi d'impacte en mode headless amb GitHub Copilot CLI",
+  "devDependencies": {
+    "@github/copilot": "latest"
+  }
+}
