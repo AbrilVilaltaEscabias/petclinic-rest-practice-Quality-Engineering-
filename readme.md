@@ -1,3 +1,99 @@
+# Pràctica Quality Engineering i Continuous Testing — Spring PetClinic
+
+Repositori principal (backend i pipeline CI/CD) de la pràctica de **Quality Engineering i Continuous Testing**.
+
+## Repositoris
+
+| Component | Repositori | Branca |
+|---|---|---|
+| Backend (Spring PetClinic REST) + `Jenkinsfile` + `postman/` + `playwright/` | [AbrilVilaltaEscabias/petclinic-rest-practice-Quality-Engineering-](https://github.com/AbrilVilaltaEscabias/petclinic-rest-practice-Quality-Engineering-) | `main` |
+| Frontend (Spring PetClinic Angular) | [AbrilVilaltaEscabias/spring-petclinic-angular-Quality-Engineering-](https://github.com/AbrilVilaltaEscabias/spring-petclinic-angular-Quality-Engineering-) | `master` |
+
+## Eines i entorn utilitzats
+
+- **Sistema:** Windows 11
+- **Backend:** JDK 21 (Temurin 21.0.13.1), Maven Wrapper 3.9.9, Spring Boot 3.5.4, JaCoCo 0.8.13
+- **Frontend:** Node.js, npm, Angular 16 (`karma-coverage` per a cobertura)
+- **Qualitat estàtica:** SonarQube Community 26.12.0 (Docker), `sonar-maven-plugin` 5.9.0.7382, `@sonar/scan` 5.1.0
+- **CI/CD:** Jenkins (servei de Windows a `http://localhost:8080`) + HTML Publisher
+- **Proves API:** Postman + Newman (`newman`, `newman-reporter-htmlextra`)
+- **Proves E2E:** Playwright (`@playwright/test` `^1.50.0`)
+
+## Resum del que s'ha fet (Fases 1 a 7)
+
+### Fase 1 — Baseline de qualitat amb SonarQube
+- Desplegat **SonarQube Community** amb Docker (`http://localhost:9000`) i creats els projectes `petclinic-backend` i `petclinic-frontend`.
+- Reparada l'execució de cobertura al frontend (`karma-coverage` a `karma.conf.js` i eliminació de `bootstrap.css` duplicat a `angular.json` per als tests): **43/43 tests** en verd.
+- **Baseline backend:** 27 tests, cobertura SonarQube **27,0%** (JaCoCo: 21% instruccions, 13% branques, 25% línies), Reliability **D** (9), Security **D** (18), Maintainability **A** (14).
+- **Baseline frontend:** cobertura SonarQube **42,8%**, Reliability **C** (62), Security **A** (0), Maintainability **A** (9).
+
+### Fase 2 — Quality Gates (`QG-Backend` i `QG-Frontend`)
+- Creats i assignats Quality Gates propis amb condicions de **New Code** (cobertura mínima 80%, duplicació màxima 3%, 0 issues nous) i **Overall Code** (cobertura mínima 80% al backend i 40% al frontend, duplicació màxima 3%, i control de Security/Reliability).
+- Verificat amb el codi inicial que `QG-Backend` bloqueja el pipeline (`FAILED`) quan no es compleixen les condicions.
+
+### Fase 3 — Cobertura, proves unitàries i correccions (backend)
+- Afegides proves noves a `src/test/java/org/springframework/samples/petclinic/`:
+  - `MapperTests.java` (9 tests unitaris de conversió entitat ↔ DTO).
+  - `RepositoryTests.java` (15 tests d'integració en memòria sobre JDBC, JPA i Spring Data JPA).
+  - `ControllerTests.java` (12 tests unitaris amb Mockito i MockMvc).
+- **Error real detectat i corregit:** `JpaVisitRepositoryImpl.delete()` no esborrava visites amb JPA; corregit amb consulta explícita `DELETE FROM Visit v WHERE v.id = :id` i `em.detach()`.
+- **Evolució de la cobertura (backend):** de 27 a **64 tests**; JaCoCo passa del 21% al **94% d'instruccions** (**86% de branques**, **94% de línies**); SonarQube arriba al **91,8%**.
+- **Correccions per fer passar el Quality Gate:**
+  - Assignat el valor retornat per `em.merge()` als 7 `Jpa*RepositoryImpl`.
+  - Passada la injecció de dependències a constructor a `BasicAuthenticationConfig` i `UserServiceImpl`.
+  - Substituït el `PasswordEncoder` en text pla per `BCryptPasswordEncoder` amb `@Bean public static PasswordEncoder passwordEncoder()`.
+  - Acceptats amb justificació tècnica a SonarQube els 2 avisos de CSRF (API REST stateless consumida per SPA i configuració `DisableSecurityConfig` per a perfil de proves).
+
+### Fase 4 — Pipeline Jenkins (`Jenkinsfile`)
+- Pipeline declaratiu a [Jenkinsfile](Jenkinsfile) amb paràmetre `QUALITY_GATE_BLOCKING` (`true` per defecte), credencial `sonar-token` i variable global `JAVA_HOME`.
+- Etapes automatitzades: `Checkout` (backend + frontend), build i tests del backend + JaCoCo, tests i cobertura del frontend, anàlisi SonarQube amb `-Dsonar.qualitygate.wait=true` (bloquejant), arrencada del backend, proves API amb Newman, arrencada del frontend i smoke E2E amb Playwright.
+- Publicació d'informes HTML (**JaCoCo**, **Newman**, **Playwright**) i arxivament d'artefactes i logs al `post { always }`.
+
+### Fase 5 — Arrencada automàtica del backend
+- Arrencada desvinculada del JAR generat (`target/*.jar`, excloent `*original*`) mitjançant `Win32_Process` perquè el pas de Jenkins no quedi bloquejat.
+- Health check amb reintents (fins a 40 intents cada 3 s) contra `http://localhost:9966/petclinic/actuator/health`, sense `sleep` fix.
+- Aturada neta del procés (`backend.pid`) al bloc `post` amb `taskkill /PID ... /T /F`.
+
+### Fase 6 — Proves API amb Postman i Newman (`postman/`)
+- Col·lecció [PetClinic.postman_collection.json](postman/PetClinic.postman_collection.json) i entorn [Jenkins.postman_environment.json](postman/Jenkins.postman_environment.json) (sense secrets) amb dependències locals a [postman/package.json](postman/package.json).
+- **25 peticions en 4 carpetes:** cicle CRUD complet sobre 3 dominis (**Owners**, **Pet Types**, **Specialties**) reutilitzant `id` per variables + **4 casos negatius** (404/400).
+- Assercions sobre codis HTTP, contingut JSON, absència d'errors 5xx i temps de resposta (`< 2000 ms`).
+- **Defecte real detectat:** `POST /api/owners` amb telèfon de 9 dígits retorna **500** (`ConstraintViolationException` en JPA) en lloc de **400**.
+- Execució integrada a Jenkins (build #11 en verd) amb informe `newman-report/report.html`.
+
+### Fase 7 — Smoke E2E amb Playwright (`playwright/`)
+- Configuració a [playwright/playwright.config.ts](playwright/playwright.config.ts) (`headless: true`, `workers: 1`, reporter `list` i `html` amb `open: 'never'`).
+- **3 proves smoke** a [playwright/tests/smoke.spec.ts](playwright/tests/smoke.spec.ts):
+  1. Càrrega de la pàgina principal (`Welcome to Petclinic`).
+  2. Navegació a `Owners` i validació de dades carregades del backend (`George Franklin`).
+  3. Creació d'un propietari (`Playwright Smoke`, telèfon de 10 dígits) i cerca pel cognom per validar la integració completa frontend-backend.
+- Arrencada automàtica del frontend (`npx ng serve --port 4200`) desvinculada amb `Win32_Process` i `NG_CLI_ANALYTICS=false`, health check contra `http://localhost:4200`, execució de Playwright i aturada neta al `post` (build #12 en verd).
+
+## Execució ràpida en local
+
+```powershell
+# Backend: build, tests unitaris/integració i JaCoCo
+.\mvnw.cmd -B clean verify
+
+# Proves API amb Newman (amb el backend arrencat al port 9966)
+cd postman
+npm ci
+npx newman run PetClinic.postman_collection.json -e Jenkins.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export ..\newman-report\report.html
+
+# Smoke E2E amb Playwright (amb backend al 9966 i frontend al 4200)
+cd ..\playwright
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+## Pendent
+- **Fase 8:** GitHub Webhook amb `ngrok` i execució automàtica per `push`.
+- **Fase 9:** Impact analysis en mode *headless* amb agent d'IA dins del pipeline.
+- **Fase 10:** Mutation testing amb PIT.
+
+---
+
 # REST version of Spring PetClinic Sample Application (spring-framework-petclinic extension)
 
 [![Java Build Status](https://github.com/spring-petclinic/spring-petclinic-rest/actions/workflows/maven-build-master.yml/badge.svg)](https://github.com/spring-petclinic/spring-petclinic-rest/actions/workflows/maven-build-master.yml)

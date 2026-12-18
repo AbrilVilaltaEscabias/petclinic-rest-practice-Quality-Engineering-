@@ -11,6 +11,10 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
+    triggers {
+        githubPush()
+    }
+
     parameters {
         booleanParam(name: 'QUALITY_GATE_BLOCKING', defaultValue: true,
             description: 'Si és true, un Quality Gate en estat Failed atura el pipeline. Deixar sempre actiu per a l\'entrega.')
