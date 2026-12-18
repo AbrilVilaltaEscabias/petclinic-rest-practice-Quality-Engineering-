@@ -21,7 +21,7 @@ pipeline {
         BACKEND_URL    = 'http://localhost:9966/petclinic'
         FRONTEND_URL   = 'http://localhost:4200'
         FRONTEND_REPO  = 'https://github.com/AbrilVilaltaEscabias/spring-petclinic-angular-Quality-Engineering-.git'
-        FRONTEND_BRANCH = 'main'
+        FRONTEND_BRANCH = 'master'
         // Només s'espera el veredicte del Quality Gate si és bloquejant
         GATE_WAIT      = "${params.QUALITY_GATE_BLOCKING}"
     }
