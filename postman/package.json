@@ -1,0 +1,10 @@
+{
+  "name": "petclinic-api-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dependències de les proves d'API (Newman)",
+  "devDependencies": {
+    "newman": "^6.2.1",
+    "newman-reporter-htmlextra": "^1.23.1"
+  }
+}

@@ -1,0 +1,1018 @@
+{
+  "info": {
+    "name": "PetClinic REST API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Proves d'API de Spring PetClinic REST: CRUD complet de 3 dominis (Owners, Pet Types, Specialties), extracció d'ids amb variables, assertions de codi HTTP i de contingut JSON, criteri de temps de resposta i casos negatius. Les dades que es creen s'esborren al final de cada carpeta, de manera que la col·lecció es pot repetir."
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Criteri de temps de resposta aplicat a TOTES les peticions.",
+          "// 2000 ms: en local l'API respon en desenes de ms, però la primera petició després",
+          "// d'arrencar (JIT, inicialització d'Hibernate) i un agent CI carregat poden tardar més.",
+          "// Un límit de 2 s deixa marge ampli sense donar falsos positius, i detecta regressions greus.",
+          "const maxMs = Number(pm.environment.get('maxResponseTime') || 2000);",
+          "pm.test('Temps de resposta < ' + maxMs + ' ms', () => {",
+          "    pm.expect(pm.response.responseTime).to.be.below(maxMs);",
+          "});",
+          "pm.test('Cap error de servidor (5xx)', () => {",
+          "    pm.expect(pm.response.code).to.be.below(500);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "ownerId",
+      "value": ""
+    },
+    {
+      "key": "petTypeId",
+      "value": ""
+    },
+    {
+      "key": "specialtyId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Owners (CRUD)",
+      "item": [
+        {
+          "name": "Crear (POST)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Crear: codi HTTP 201\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Crear: el JSON conté un id numèric\", () => {",
+                  "    pm.expect(body.id).to.be.a(\"number\");",
+                  "});",
+                  "pm.test(\"Crear: firstName coincideix amb el que s'ha enviat\", () => { pm.expect(body.firstName).to.eql(\"Newman\"); });",
+                  "pm.test(\"Crear: lastName coincideix amb el que s'ha enviat\", () => { pm.expect(body.lastName).to.eql(\"Tester\"); });",
+                  "pm.test(\"Crear: city coincideix amb el que s'ha enviat\", () => { pm.expect(body.city).to.eql(\"Vic\"); });",
+                  "// Extracció de l'identificador per reutilitzar-lo a les peticions següents",
+                  "pm.collectionVariables.set(\"ownerId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Newman\",\n  \"lastName\": \"Tester\",\n  \"address\": \"Carrer de Prova 1\",\n  \"city\": \"Vic\",\n  \"telephone\": \"6001234567\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Crea un propietari. L'id retornat es guarda a la variable ownerId."
+          }
+        },
+        {
+          "name": "Llegir (GET per id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Llegir: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Llegir: l'id retornat és el creat\", () => {",
+                  "    pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get(\"ownerId\")));",
+                  "});",
+                  "pm.test(\"Llegir: firstName conserva el valor inicial\", () => { pm.expect(body.firstName).to.eql(\"Newman\"); });",
+                  "pm.test(\"Llegir: lastName conserva el valor inicial\", () => { pm.expect(body.lastName).to.eql(\"Tester\"); });",
+                  "pm.test(\"Llegir: city conserva el valor inicial\", () => { pm.expect(body.city).to.eql(\"Vic\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners/{{ownerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "{{ownerId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Llistar (GET col·lecció)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Llistar: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const list = pm.response.json();",
+                  "pm.test(\"Llistar: la resposta és un array no buit\", () => {",
+                  "    pm.expect(list).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Llistar: conté l'element creat\", () => {",
+                  "    const id = Number(pm.collectionVariables.get(\"ownerId\"));",
+                  "    pm.expect(list.map(x => x.id)).to.include(id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Actualitzar (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Actualitzar: codi HTTP 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owners/{{ownerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "{{ownerId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Newman\",\n  \"lastName\": \"Tester\",\n  \"address\": \"Carrer de Prova 1\",\n  \"city\": \"Barcelona\",\n  \"telephone\": \"6001234567\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Llegir després d'actualitzar (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verificar canvi: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Verificar canvi: city ara val Barcelona\", () => {",
+                  "    pm.expect(pm.response.json().city).to.eql(\"Barcelona\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners/{{ownerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "{{ownerId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Esborrar (DELETE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrar: codi HTTP 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners/{{ownerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "{{ownerId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Comprovar que ja no existeix (GET → 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrat: codi HTTP 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Esborrat: el recurs ha desaparegut de debò\", () => {",
+                  "    pm.expect(pm.response.code).to.not.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners/{{ownerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "{{ownerId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Pet Types (CRUD)",
+      "item": [
+        {
+          "name": "Crear (POST)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Crear: codi HTTP 201\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Crear: el JSON conté un id numèric\", () => {",
+                  "    pm.expect(body.id).to.be.a(\"number\");",
+                  "});",
+                  "pm.test(\"Crear: name coincideix amb el que s'ha enviat\", () => { pm.expect(body.name).to.eql(\"newman-type\"); });",
+                  "// Extracció de l'identificador per reutilitzar-lo a les peticions següents",
+                  "pm.collectionVariables.set(\"petTypeId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"newman-type\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Crea un tipus de mascota. L'id es guarda a petTypeId."
+          }
+        },
+        {
+          "name": "Llegir (GET per id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Llegir: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Llegir: l'id retornat és el creat\", () => {",
+                  "    pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get(\"petTypeId\")));",
+                  "});",
+                  "pm.test(\"Llegir: name conserva el valor inicial\", () => { pm.expect(body.name).to.eql(\"newman-type\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes/{{petTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes",
+                "{{petTypeId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Llistar (GET col·lecció)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Llistar: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const list = pm.response.json();",
+                  "pm.test(\"Llistar: la resposta és un array no buit\", () => {",
+                  "    pm.expect(list).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Llistar: conté l'element creat\", () => {",
+                  "    const id = Number(pm.collectionVariables.get(\"petTypeId\"));",
+                  "    pm.expect(list.map(x => x.id)).to.include(id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Actualitzar (PUT)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// L'API demana l'id també al cos de la petició",
+                  "const id = Number(pm.collectionVariables.get('petTypeId'));",
+                  "const name = JSON.parse(pm.request.body.raw).name;",
+                  "pm.request.body.update(JSON.stringify({ id: id, name: name }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Actualitzar: codi HTTP 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes/{{petTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes",
+                "{{petTypeId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"__ID__\",\n  \"name\": \"newman-type-edited\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Llegir després d'actualitzar (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verificar canvi: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Verificar canvi: name ara val newman-type-edited\", () => {",
+                  "    pm.expect(pm.response.json().name).to.eql(\"newman-type-edited\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes/{{petTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes",
+                "{{petTypeId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Esborrar (DELETE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrar: codi HTTP 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes/{{petTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes",
+                "{{petTypeId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Comprovar que ja no existeix (GET → 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrat: codi HTTP 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Esborrat: el recurs ha desaparegut de debò\", () => {",
+                  "    pm.expect(pm.response.code).to.not.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes/{{petTypeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes",
+                "{{petTypeId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Specialties (CRUD)",
+      "item": [
+        {
+          "name": "Crear (POST)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Crear: codi HTTP 201\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Crear: el JSON conté un id numèric\", () => {",
+                  "    pm.expect(body.id).to.be.a(\"number\");",
+                  "});",
+                  "pm.test(\"Crear: name coincideix amb el que s'ha enviat\", () => { pm.expect(body.name).to.eql(\"newman-specialty\"); });",
+                  "// Extracció de l'identificador per reutilitzar-lo a les peticions següents",
+                  "pm.collectionVariables.set(\"specialtyId\", body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/specialties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"newman-specialty\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Crea una especialitat. L'id es guarda a specialtyId."
+          }
+        },
+        {
+          "name": "Llegir (GET per id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Llegir: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Llegir: l'id retornat és el creat\", () => {",
+                  "    pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get(\"specialtyId\")));",
+                  "});",
+                  "pm.test(\"Llegir: name conserva el valor inicial\", () => { pm.expect(body.name).to.eql(\"newman-specialty\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/specialties/{{specialtyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties",
+                "{{specialtyId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Llistar (GET col·lecció)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Llistar: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const list = pm.response.json();",
+                  "pm.test(\"Llistar: la resposta és un array no buit\", () => {",
+                  "    pm.expect(list).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Llistar: conté l'element creat\", () => {",
+                  "    const id = Number(pm.collectionVariables.get(\"specialtyId\"));",
+                  "    pm.expect(list.map(x => x.id)).to.include(id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/specialties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Actualitzar (PUT)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// L'API demana l'id també al cos de la petició",
+                  "const id = Number(pm.collectionVariables.get('specialtyId'));",
+                  "const name = JSON.parse(pm.request.body.raw).name;",
+                  "pm.request.body.update(JSON.stringify({ id: id, name: name }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Actualitzar: codi HTTP 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/specialties/{{specialtyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties",
+                "{{specialtyId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"__ID__\",\n  \"name\": \"newman-specialty-edited\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Llegir després d'actualitzar (GET)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Verificar canvi: codi HTTP 200\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Verificar canvi: name ara val newman-specialty-edited\", () => {",
+                  "    pm.expect(pm.response.json().name).to.eql(\"newman-specialty-edited\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/specialties/{{specialtyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties",
+                "{{specialtyId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Esborrar (DELETE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrar: codi HTTP 204\", () => {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/specialties/{{specialtyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties",
+                "{{specialtyId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Comprovar que ja no existeix (GET → 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrat: codi HTTP 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Esborrat: el recurs ha desaparegut de debò\", () => {",
+                  "    pm.expect(pm.response.code).to.not.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/specialties/{{specialtyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "specialties",
+                "{{specialtyId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Casos negatius",
+      "item": [
+        {
+          "name": "Owner inexistent (GET → 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Owner inexistent: codi HTTP 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner invàlid (POST → 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Validació: codi HTTP 400\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Validació: el cos descriu l'error\", () => {",
+                  "    pm.expect(pm.response.text()).to.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"\",\n  \"lastName\": \"Tester\",\n  \"address\": \"Carrer de Prova 1\",\n  \"city\": \"Vic\",\n  \"telephone\": \"no-es-un-numero\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Nom buit i telèfon amb lletres: ha de ser rebutjat amb 400."
+          }
+        },
+        {
+          "name": "Pet type inexistent (GET → 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Pet type inexistent: codi HTTP 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pettypes/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pettypes",
+                "999999"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Esborrar owner inexistent (DELETE → 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Esborrar inexistent: codi HTTP 404\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owners",
+                "999999"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
