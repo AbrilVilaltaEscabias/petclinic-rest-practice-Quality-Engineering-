@@ -22,6 +22,7 @@ pipeline {
         FRONTEND_URL   = 'http://localhost:4200'
         FRONTEND_REPO  = 'https://github.com/AbrilVilaltaEscabias/spring-petclinic-angular-Quality-Engineering-.git'
         FRONTEND_BRANCH = 'master'
+        NG_CLI_ANALYTICS = 'false'
         // Només s'espera el veredicte del Quality Gate si és bloquejant
         GATE_WAIT      = "${params.QUALITY_GATE_BLOCKING}"
     }
@@ -116,15 +117,13 @@ pipeline {
         }
 
         stage('Frontend: arrencada') {
-            when { expression { fileExists('playwright/playwright.config.ts') } }
             steps {
                 powershell '''
-                    $env:JENKINS_NODE_COOKIE = 'dontKillMe'
-                    $p = Start-Process -FilePath npx.cmd -ArgumentList 'ng', 'serve', '--port', '4200' `
-                        -WorkingDirectory (Join-Path $PWD 'frontend') `
-                        -RedirectStandardOutput frontend.log -RedirectStandardError frontend.err `
-                        -WindowStyle Hidden -PassThru
-                    $p.Id | Out-File -Encoding ascii frontend.pid
+                    $frontendDir = Join-Path $PWD.Path 'frontend'
+                    # Win32_Process crea el procés totalment desvinculat del pas de Jenkins
+                    $cmd = 'cmd /c npx ng serve --port 4200 > ..\\frontend.log 2> ..\\frontend.err.log'
+                    $proc = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $frontendDir }
+                    $proc.ProcessId | Out-File -Encoding ascii frontend.pid
 
                     $ok = $false
                     for ($i = 1; $i -le 60; $i++) {
@@ -134,14 +133,19 @@ pipeline {
                         } catch { }
                         Start-Sleep -Seconds 3
                     }
-                    if (-not $ok) { throw "El frontend no ha respost a temps" }
-                    Write-Host "Frontend operatiu"
+                    if (-not $ok) {
+                        if (Test-Path frontend.err.log) { Get-Content frontend.err.log -Tail 30 }
+                        if (Test-Path frontend.log) { Get-Content frontend.log -Tail 30 }
+                        exit 1
+                    }
+                    Write-Host 'Frontend operatiu'
+                    exit 0
                 '''
             }
         }
 
         stage('E2E: Playwright') {
-            when { expression { fileExists('playwright/playwright.config.ts') } }
+            // Sense "when": si falta la suite de Playwright, l'etapa ha de FALLAR
             steps {
                 dir('playwright') {
                     bat 'npm ci'
@@ -158,11 +162,13 @@ pipeline {
             bat returnStatus: true, script: 'if exist backend.pid (for /f %%p in (backend.pid) do taskkill /PID %%p /T /F)'
             bat returnStatus: true, script: 'if exist frontend.pid (for /f %%p in (frontend.pid) do taskkill /PID %%p /T /F)'
 
-            archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, backend.log, backend.err.log, frontend.log, frontend.err'
+            archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, backend.log, backend.err.log, frontend.log, frontend.err.log'
 
             publishHTML(target: [reportName: 'JaCoCo', reportDir: 'target/site/jacoco', reportFiles: 'index.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
             publishHTML(target: [reportName: 'Newman', reportDir: 'newman-report', reportFiles: 'report.html',
+                                 keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
+            publishHTML(target: [reportName: 'Playwright', reportDir: 'playwright/playwright-report', reportFiles: 'index.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
         }
         success { echo 'Pipeline completat correctament.' }
