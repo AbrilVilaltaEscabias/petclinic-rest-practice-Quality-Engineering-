@@ -81,26 +81,23 @@ pipeline {
         stage('Backend: arrencada i health check') {
             steps {
                 powershell '''
-                    $jar = Get-ChildItem target\\*.jar | Where-Object { $_.Name -notlike '*original*' } | Select-Object -First 1
-                    if (-not $jar) { throw "No s'ha trobat el JAR a target" }
                     $env:JENKINS_NODE_COOKIE = 'dontKillMe'
-                    $p = Start-Process -FilePath java -ArgumentList '-jar', $jar.FullName `
-                        -RedirectStandardOutput backend.log -RedirectStandardError backend.err `
-                        -WindowStyle Hidden -PassThru
+                    $jar = Get-ChildItem target\\*.jar | Where-Object { $_.Name -notlike '*original*' } | Select-Object -First 1
+                    $p = Start-Process -FilePath 'java' -ArgumentList '-jar', $jar.FullName -RedirectStandardOutput 'backend.log' -RedirectStandardError 'backend.err.log' -WindowStyle Hidden -PassThru
                     $p.Id | Out-File -Encoding ascii backend.pid
 
-                    # Espera activa: repeteix la petició fins que el servei respongui (màxim 90 s)
+                    # health check amb reintents (sense sleep fix)
                     $ok = $false
-                    for ($i = 1; $i -le 45; $i++) {
+                    for ($i = 1; $i -le 40; $i++) {
                         try {
                             $r = Invoke-WebRequest -UseBasicParsing "$env:BACKEND_URL/actuator/health" -TimeoutSec 3
                             if ($r.StatusCode -eq 200) { $ok = $true; break }
                         } catch { }
-                        if ($p.HasExited) { throw "El backend s'ha aturat. Mira backend.err" }
-                        Start-Sleep -Seconds 2
+                        Start-Sleep -Seconds 3
                     }
-                    if (-not $ok) { throw "El backend no ha respost a temps" }
-                    Write-Host "Backend operatiu"
+                    if (-not $ok) { Get-Content backend.err.log -Tail 30; exit 1 }
+                    Write-Host 'Backend operatiu'
+                    exit 0
                 '''
             }
         }
@@ -155,7 +152,7 @@ pipeline {
             bat returnStatus: true, script: 'if exist backend.pid (for /f %%p in (backend.pid) do taskkill /PID %%p /T /F)'
             bat returnStatus: true, script: 'if exist frontend.pid (for /f %%p in (frontend.pid) do taskkill /PID %%p /T /F)'
 
-            archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, backend.log, backend.err'
+            archiveArtifacts allowEmptyArchive: true, artifacts: 'target/site/jacoco/**, frontend/coverage/**, newman-report/**, playwright/playwright-report/**, playwright/test-results/**, backend.log, backend.err.log, frontend.log, frontend.err'
             publishHTML(target: [reportName: 'JaCoCo', reportDir: 'target/site/jacoco', reportFiles: 'index.html',
                                  keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
         }
