@@ -81,10 +81,11 @@ pipeline {
         stage('Backend: arrencada i health check') {
             steps {
                 powershell '''
-                    $env:JENKINS_NODE_COOKIE = 'dontKillMe'
                     $jar = Get-ChildItem target\\*.jar | Where-Object { $_.Name -notlike '*original*' } | Select-Object -First 1
-                    $p = Start-Process -FilePath 'java' -ArgumentList '-jar', $jar.FullName -RedirectStandardOutput 'backend.log' -RedirectStandardError 'backend.err.log' -WindowStyle Hidden -PassThru
-                    $p.Id | Out-File -Encoding ascii backend.pid
+                    # Win32_Process crea el procés totalment desvinculat del pas de Jenkins
+                    $cmd = 'cmd /c java -jar "' + $jar.FullName + '" > backend.log 2> backend.err.log'
+                    $proc = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $PWD.Path }
+                    $proc.ProcessId | Out-File -Encoding ascii backend.pid
 
                     # health check amb reintents (sense sleep fix)
                     $ok = $false
